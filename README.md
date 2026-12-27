@@ -109,7 +109,7 @@ Sistema completo de gestão de stock desenvolvido com arquitetura de microsservi
 
 ### Pré-requisitos
 ```bash
-- Node.js 18+
+- Node.js 22.22.2+ (série 22) ou 24.15+
 - Docker & Docker Compose
 - Flutter SDK 3.10+
 - Firebase CLI
@@ -126,14 +126,14 @@ cd stock-management-system
 #### Shared Library
 ```bash
 cd backend/shared
-npm install
+npm ci
 npm run build
 ```
 
 #### Products Service
 ```bash
 cd backend/products
-npm install
+npm ci
 cp .env.example .env
 # Configure variáveis de ambiente
 npm run dev
@@ -157,7 +157,7 @@ firebase emulators:start
 ### 3. Configuração do Frontend Web
 ```bash
 cd frontend/web
-npm install
+npm ci
 cp .env.example .env.local
 # Configure variáveis de ambiente
 npm run dev
@@ -309,6 +309,20 @@ kubectl apply -f deployments/
 kubectl apply -f services/
 kubectl apply -f ingress.yaml
 ```
+
+## Estado do código e verificações de segurança
+
+O repositório contém a estrutura inicial do projecto; várias rotas, componentes e serviços referenciados no código, bem como a entrada/configuração de build web, ainda não estão presentes. Os testes de dependências não substituem a compilação ou os testes de integração de toda a aplicação.
+
+Para validar os módulos npm existentes a partir da raiz:
+
+```bash
+(cd backend/shared && npm ci && npm run test:security && npm audit)
+(cd backend/products && npm ci && npm run test:security && npm audit)
+(cd frontend/web && npm ci && npm run test:security && npm audit)
+```
+
+Os testes usam apenas fixtures locais, sem credenciais nem acesso à base de dados. O override de `glob` é restrito a `workbox-build`, e o teste de manifesto confirma a compatibilidade da API. Reavaliar o override quando o Workbox publicar uma versão com a dependência corrigida.
 
 ## 🧪 Testes
 

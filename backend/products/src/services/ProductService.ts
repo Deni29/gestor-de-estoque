@@ -1,5 +1,5 @@
 import { Firestore, Timestamp, WriteBatch } from '@google-cloud/firestore';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID } from 'node:crypto';
 import { 
   Product, 
   CreateProductRequest, 
@@ -40,7 +40,7 @@ export class ProductService {
         await this.validateUniqueBarcode(productData.barcode);
       }
 
-      const productId = uuidv4();
+      const productId = randomUUID();
       const now = Timestamp.now();
 
       const product: Product = {
