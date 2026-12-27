@@ -10,21 +10,30 @@ import {
   NotFoundError,
   ConflictError,
   ValidationError,
-  DatabaseError
-} from '../../../shared/src/types';
+  DatabaseError,
+  AuditLog
+} from 'stock-management-shared';
 import { logger } from '../utils/logger';
-import { AuditService } from './AuditService';
-import { StockAlertService } from './StockAlertService';
+// The audit and alert implementations are not included in this repository.
+// Require both collaborators instead of silently replacing missing adapters with no-ops.
+export interface ProductAudit {
+  log(entry: Pick<AuditLog, 'userId' | 'action' | 'resource' | 'resourceId' | 'changes'>): Promise<void>;
+}
+
+export interface ProductStockAlerts {
+  checkStockLevels(productId: string): Promise<void>;
+}
 
 export class ProductService {
-  private db: Firestore;
-  private auditService: AuditService;
-  private stockAlertService: StockAlertService;
-
-  constructor(db: Firestore) {
-    this.db = db;
-    this.auditService = new AuditService(db);
-    this.stockAlertService = new StockAlertService(db);
+  constructor(
+    private readonly db: Firestore,
+    private readonly auditService: ProductAudit,
+    private readonly stockAlertService: ProductStockAlerts
+  ) {
+    if (!auditService || typeof auditService.log !== 'function' ||
+        !stockAlertService || typeof stockAlertService.checkStockLevels !== 'function') {
+      throw new TypeError('ProductService requires audit and stock alert implementations');
+    }
   }
 
   /**
@@ -44,16 +53,16 @@ export class ProductService {
       const now = Timestamp.now();
 
       const product: Product = {
-        id: productId,
         ...productData,
+        id: productId,
         inventory: {
           ...productData.inventory,
           currentStock: 0 // Initial stock is always 0
         },
+        specifications: productData.specifications ?? {},
         media: {
           images: [],
-          documents: [],
-          ...productData.specifications
+          documents: []
         },
         tags: productData.tags || [],
         isActive: true,
@@ -79,7 +88,7 @@ export class ProductService {
       
       return product;
     } catch (error) {
-      logger.error('Error creating product', { error, productData, userId });
+      logger.error('Error creating product', { error, userId });
       throw error;
     }
   }
@@ -95,7 +104,7 @@ export class ProductService {
         throw new NotFoundError('Product', productId);
       }
 
-      return { id: doc.id, ...doc.data() } as Product;
+      return { ...doc.data(), id: doc.id } as Product;
     } catch (error) {
       if (error instanceof NotFoundError) {
         throw error;
@@ -121,7 +130,7 @@ export class ProductService {
       }
 
       const doc = snapshot.docs[0];
-      return { id: doc.id, ...doc.data() } as Product;
+      return { ...doc.data(), id: doc.id } as Product;
     } catch (error) {
       if (error instanceof NotFoundError) {
         throw error;
@@ -147,7 +156,7 @@ export class ProductService {
       }
 
       const doc = snapshot.docs[0];
-      return { id: doc.id, ...doc.data() } as Product;
+      return { ...doc.data(), id: doc.id } as Product;
     } catch (error) {
       if (error instanceof NotFoundError) {
         throw error;
@@ -182,6 +191,12 @@ export class ProductService {
       const updatedProduct: Product = {
         ...currentProduct,
         ...updateData,
+        inventory: {
+          ...currentProduct.inventory,
+          ...updateData.inventory,
+          // Stock changes must go through the stock operation, not product metadata.
+          currentStock: currentProduct.inventory.currentStock
+        },
         id: productId,
         updatedAt: Timestamp.now(),
         // Prevent updating certain fields
@@ -213,7 +228,7 @@ export class ProductService {
       
       return updatedProduct;
     } catch (error) {
-      logger.error('Error updating product', { error, productId, updateData, userId });
+      logger.error('Error updating product', { error, productId, userId });
       throw error;
     }
   }
@@ -309,8 +324,8 @@ export class ProductService {
       const snapshot = await paginatedQuery.get();
 
       const products: Product[] = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
+        ...doc.data(),
+        id: doc.id
       } as Product));
 
       // Filter by price and stock ranges (client-side filtering)
@@ -370,8 +385,8 @@ export class ProductService {
         .get();
 
       const allProducts: Product[] = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
+        ...doc.data(),
+        id: doc.id
       } as Product));
 
       // Client-side search (consider server-side search for better performance)
@@ -418,6 +433,10 @@ export class ProductService {
    */
   async updateStock(productId: string, newStock: number, userId: string): Promise<Product> {
     try {
+      if (!Number.isFinite(newStock) || newStock < 0) {
+        throw new ValidationError('Stock must be a finite non-negative number');
+      }
+
       const product = await this.getProductById(productId);
       const previousStock = product.inventory.currentStock;
 
@@ -471,8 +490,8 @@ export class ProductService {
         .get();
 
       const products: Product[] = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
+        ...doc.data(),
+        id: doc.id
       } as Product));
 
       // Filter products with stock below minimum
@@ -535,6 +554,14 @@ export class ProductService {
         const updatedProduct = {
           ...currentProduct,
           ...update.data,
+          id: currentProduct.id,
+          createdAt: currentProduct.createdAt,
+          createdBy: currentProduct.createdBy,
+          inventory: {
+            ...currentProduct.inventory,
+            ...update.data.inventory,
+            currentStock: currentProduct.inventory.currentStock
+          },
           updatedAt: timestamp
         };
 
@@ -548,7 +575,7 @@ export class ProductService {
         userId 
       });
     } catch (error) {
-      logger.error('Error in bulk update', { error, updates, userId });
+      logger.error('Error in bulk update', { error, userId });
       throw new DatabaseError('Failed to perform bulk update');
     }
   }

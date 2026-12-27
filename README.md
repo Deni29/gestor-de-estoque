@@ -312,42 +312,28 @@ kubectl apply -f ingress.yaml
 
 ## Estado do código e verificações de segurança
 
-O repositório contém a estrutura inicial do projecto; várias rotas, componentes e serviços referenciados no código, bem como a entrada/configuração de build web, ainda não estão presentes. Os testes de dependências não substituem a compilação ou os testes de integração de toda a aplicação.
+Este repositório é uma estrutura parcial, não uma aplicação pronta para produção. A CI em `.github/workflows/security.yml` verifica os três módulos npm presentes com instalação por lockfile e auditoria que falha para vulnerabilidades de qualquer gravidade. O módulo partilhado é compilado; o frontend existente é analisado por ESLint e testado com fixtures de dependências. **O estado verde da CI não certifica a aplicação completa.**
 
-Para validar os módulos npm existentes a partir da raiz:
+### Verificação local
+
+Requisitos: Node definido em `.nvmrc`, npm, Java 21, Bash, curl e sha256sum. Executar a partir da raiz:
 
 ```bash
-(cd backend/shared && npm ci && npm run test:security && npm audit)
-(cd backend/products && npm ci && npm run test:security && npm audit)
-(cd frontend/web && npm ci && npm run test:security && npm audit)
+(cd backend/shared && npm ci && npm audit --audit-level=low && npm ls --all && npm run lint && npm run test:security)
+(cd backend/products && npm ci && npm audit --audit-level=low && npm ls --all && npm run test:security && bash scripts/test-firestore-emulator.sh)
+(cd frontend/web && npm ci && npm audit --audit-level=low && npm ls --all && npm run lint && npm run test:security)
 ```
 
-Os testes usam apenas fixtures locais, sem credenciais nem acesso à base de dados. O override de `glob` é restrito a `workbox-build`, e o teste de manifesto confirma a compatibilidade da API. Reavaliar o override quando o Workbox publicar uma versão com a dependência corrigida.
+A configuração `backend/products/tsconfig.service.json` compila apenas o serviço de produtos e o logger, não o servidor HTTP. O teste de integração utiliza o emulador oficial do Firestore numa porta local, com projecto fictício `demo-stock-ci`, regras que negam acesso de clientes, versão fixa e checksum SHA-256. Valida o ciclo de vida dos produtos, os conflitos sequenciais de SKU/código de barras, stock inválido, preservação de identidade/quantidade, exclusão lógica e chamadas aos contratos de auditoria e alertas (estes últimos usam doubles de teste). Não testa Firebase Auth, as regras de produção ou notificações reais. Não é necessária nenhuma credencial GCP. O override de `glob` continua restrito a `workbox-build` e deve ser reavaliado quando houver uma versão corrigida.
 
-## 🧪 Testes
+### Bloqueios antes da integração completa ou deploy
 
-### Backend
-```bash
-# Testes unitários
-npm run test
-
-# Testes de integração
-npm run test:integration
-
-# Coverage
-npm run test:coverage
-```
-
-### Frontend
-```bash
-# Web
-npm run test
-npm run test:coverage
-
-# Mobile
-flutter test
-flutter test --coverage
-```
+- Backend: faltam os routers de produtos, categorias e saúde, middleware de autenticação/autorização e tratamento de erros, e implementações de auditoria e alertas de stock. Não expor o serviço sem autenticação e autorização por operação.
+- A assinatura de `ProductService` requer explicitamente os adaptadores `ProductAudit` e `ProductStockAlerts`; não existem implementações de produção neste repositório. O SDK Admin ignora as regras do Firestore; a autorização no servidor é indispensável.
+- Integridade: unicidade de SKU/código de barras e alterações de stock ainda não são transaccionais; a escrita de produto e auditoria/alertas não é atómica. A operação bulk não aplica toda a validação/auditoria das operações individuais. A validação HTTP de campos, índices reais e paginação por filtros de preço/stock também estão pendentes.
+- Web: faltam a entrada/configuração de build, store, hooks, rotas/páginas, componentes e clientes API importados por `App.tsx` e `DashboardPage.tsx`. O teste web não é um build da aplicação.
+- Mobile/infraestrutura: há referências a ficheiros Flutter e serviços/Dockerfiles ausentes; não há build móvel reproduzível ou deployment validado.
+- Antes de publicar, rever configuração e segredos, regras/índices Firestore, implementar os módulos ausentes e testar autenticação, permissões e fluxos completos em ambiente isolado.
 
 ## 📈 Performance
 

@@ -14,7 +14,9 @@
     "format": "prettier --write src/**/*.ts",
     "docker:build": "docker build -t products-service .",
     "docker:run": "docker run -p 8080:8080 products-service",
-    "test:security": "node --test test/security-dependencies.test.cjs"
+    "test:security": "node --test test/security-dependencies.test.cjs",
+    "build:service": "tsc -p tsconfig.service.json",
+    "test:service": "npm run build:service && node --test test/product-service.test.cjs"
   },
   "dependencies": {
     "@google-cloud/firestore": "^9.4.1",
