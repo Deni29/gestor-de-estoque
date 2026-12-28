@@ -23,9 +23,7 @@ import {
 } from '@mui/material';
 import {
   TrendingUp,
-  TrendingDown,
   Inventory,
-  ShoppingCart,
   People,
   Business,
   Warning,
@@ -33,13 +31,8 @@ import {
   CheckCircle,
   Add,
   Visibility,
-  Edit,
-  Notifications,
-  Assessment,
 } from '@mui/icons-material';
 import { useQuery } from 'react-query';
-import { format } from 'date-fns';
-import { pt } from 'date-fns/locale';
 import { useNavigate } from 'react-router-dom';
 
 import { dashboardApi } from '../../services/api/dashboardApi';

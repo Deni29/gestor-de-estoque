@@ -1,0 +1,8 @@
+{
+  "extends": "../shared/tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist/service-check"
+  },
+  "include": ["src/services/ProductService.ts", "src/utils/logger.ts"]
+}

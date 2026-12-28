@@ -1,0 +1,65 @@
+name: Dependency security and available modules
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  backend:
+    name: Shared and products (Firestore emulator)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            backend/shared/package-lock.json
+            backend/products/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Shared build, security audit, lint and tests
+        working-directory: backend/shared
+        run: |
+          npm ci
+          npm audit --audit-level=low
+          npm ls --all
+          npm run lint
+          npm run test:security
+      - name: Products dependencies and security smoke tests
+        working-directory: backend/products
+        run: |
+          npm ci
+          npm audit --audit-level=low
+          npm ls --all
+          npm run test:security
+      - name: Compile and exercise ProductService against Firestore
+        working-directory: backend/products
+        run: bash scripts/test-firestore-emulator.sh
+  web:
+    name: Web dependency audit and smoke checks (not application build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend/web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/web/package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=low
+      - run: npm ls --all
+      - run: npm run lint
+      - run: npm run test:security
